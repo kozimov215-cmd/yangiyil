@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: newyear-card-bot
+    runtime: docker
+    plan: starter
+    healthCheckPath: /healthz
+    numInstances: 1
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_IDS
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: TZ_OFFSET_HOURS
+        value: '5'
