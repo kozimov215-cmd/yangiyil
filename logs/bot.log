@@ -1,12 +1,35 @@
-2026-11-25T15:48:49.534Z [INFO] ✅ Assets OK (4 templates × 3 languages, 3 fonts)
-2026-11-25T15:48:49.882Z [ERROR] ❌ Cannot connect to Telegram. Check BOT_TOKEN and the internet connection: getaddrinfo ENOENT db.tcvtmwigmgukigtwzdud.supabase.co
-2026-11-25T15:49:32.195Z [INFO] ✅ Assets OK (4 templates × 3 languages, 3 fonts)
-2026-11-25T15:49:32.396Z [ERROR] ❌ Cannot connect to Telegram. Check BOT_TOKEN and the internet connection: getaddrinfo ENOENT db.tcvtmwigmgukigtwzdud.supabase.co
-2026-11-25T16:04:09.875Z [ERROR] ❌ Cannot load node-telegram-bot-api. Export type: object | keys: UPDATE_TYPES,nextPagesWebhook,nextAppWebhook,nodeFrameworkWebhook,registerExpressWebhook,Api,Bot,compose,Context,encodeForm,EntityType,EntityBuilder,HTTP_STATUS_TOO_MANY_REQUESTS,HTTP_STATUS_CONFLICT,TelegramBotError,NetworkError,TimeoutError,ParseError,TelegramApiError,isAbortError,isTransientError,isPollConflict,ATTACH_PREFIX,InputFile,isInputFile,isFormPart,formPart,InlineKeyboardBuilder,ReplyKeyboardBuilder,longPoll,MediaGroupBuilder,PaidMediaGroupBuilder,StickerSetBuilder,StaticProfilePhotoBuilder,AnimatedProfilePhotoBuilder,PhotoStoryBuilder,VideoStoryBuilder,MemorySessionStorage,TokenBucket,RateLimiter,REPLY_NAMESPACE,expectReply,matchReply,forgetReply,expectCallback,matchCallback,forgetCallback,taggedReplies,RichMessageBuilder,richCaption,richTableCell,richListItem,RichTextBuilder,RichMessageButtonBuilder,asRichText,richMessageButton,S3SessionStorage,signAwsV4,SESSION_VERSION,SESSION_STATE_KEY,session,createSession,Transport,safeEqual,webhookCallback
-2026-11-25T16:04:09.877Z [ERROR]    Fix: npm install node-telegram-bot-api@0.66.0 --save-exact
-2026-11-25T16:05:13.442Z [INFO] ✅ Assets OK (4 templates × 3 languages, 3 fonts)
-2026-11-25T16:05:13.773Z [ERROR] ❌ Cannot connect to Telegram. Check BOT_TOKEN and the internet connection: getaddrinfo ENOENT db.tcvtmwigmgukigtwzdud.supabase.co
-2026-11-25T16:05:47.413Z [INFO] ✅ Assets OK (4 templates × 3 languages, 3 fonts)
-2026-11-25T16:05:47.610Z [ERROR] ❌ Cannot connect to Telegram. Check BOT_TOKEN and the internet connection: getaddrinfo ENOENT db.tcvtmwigmgukigtwzdud.supabase.co
-2026-11-25T16:06:38.760Z [INFO] ✅ Assets OK (4 templates × 3 languages, 3 fonts)
-2026-11-25T16:06:39.066Z [ERROR] ❌ Cannot connect to Telegram. Check BOT_TOKEN and the internet connection: getaddrinfo ENOENT db.tcvtmwigmgukigtwzdud.supabase.co
+2026-12-01T15:42:33.063Z [INFO] ✅ Assets OK (4 templates × 3 languages, 3 fonts)
+2026-12-01T15:42:33.075Z [INFO] HTTP listening on port 3000
+2026-12-01T15:42:35.028Z [INFO] Database ready
+2026-12-01T15:42:39.124Z [ERROR] Fatal: Error: ETELEGRAM: 401 Unauthorized
+    at D:\newyear-bot\node_modules\node-telegram-bot-api\src\telegram.js:316:15
+    at tryCatcher (D:\newyear-bot\node_modules\bluebird\js\release\util.js:16:23)
+    at Promise._settlePromiseFromHandler (D:\newyear-bot\node_modules\bluebird\js\release\promise.js:547:31)
+    at Promise._settlePromise (D:\newyear-bot\node_modules\bluebird\js\release\promise.js:604:18)
+    at Promise._settlePromise0 (D:\newyear-bot\node_modules\bluebird\js\release\promise.js:649:10)
+    at Promise._settlePromises (D:\newyear-bot\node_modules\bluebird\js\release\promise.js:729:18)
+    at _drainQueueStep (D:\newyear-bot\node_modules\bluebird\js\release\async.js:93:12)
+    at _drainQueue (D:\newyear-bot\node_modules\bluebird\js\release\async.js:86:9)
+    at Async._drainQueues (D:\newyear-bot\node_modules\bluebird\js\release\async.js:102:5)
+    at Async.drainQueues (D:\newyear-bot\node_modules\bluebird\js\release\async.js:15:14)
+    at process.processImmediate (node:internal/timers:574:21)
+2026-12-01T15:42:55.541Z [INFO] ✅ Assets OK (4 templates × 3 languages, 3 fonts)
+2026-12-01T15:42:55.553Z [INFO] HTTP listening on port 3000
+2026-12-01T15:42:57.083Z [INFO] Database ready
+2026-12-01T15:42:58.042Z [ERROR] Fatal: Error: ETELEGRAM: 401 Unauthorized
+    at D:\newyear-bot\node_modules\node-telegram-bot-api\src\telegram.js:316:15
+    at tryCatcher (D:\newyear-bot\node_modules\bluebird\js\release\util.js:16:23)
+    at Promise._settlePromiseFromHandler (D:\newyear-bot\node_modules\bluebird\js\release\promise.js:547:31)
+    at Promise._settlePromise (D:\newyear-bot\node_modules\bluebird\js\release\promise.js:604:18)
+    at Promise._settlePromise0 (D:\newyear-bot\node_modules\bluebird\js\release\promise.js:649:10)
+    at Promise._settlePromises (D:\newyear-bot\node_modules\bluebird\js\release\promise.js:729:18)
+    at _drainQueueStep (D:\newyear-bot\node_modules\bluebird\js\release\async.js:93:12)
+    at _drainQueue (D:\newyear-bot\node_modules\bluebird\js\release\async.js:86:9)
+    at Async._drainQueues (D:\newyear-bot\node_modules\bluebird\js\release\async.js:102:5)
+    at Async.drainQueues (D:\newyear-bot\node_modules\bluebird\js\release\async.js:15:14)
+    at process.processImmediate (node:internal/timers:574:21)
+2026-12-01T15:44:57.561Z [INFO] ✅ Assets OK (4 templates × 3 languages, 3 fonts)
+2026-12-01T15:44:57.572Z [INFO] HTTP listening on port 3000
+2026-12-01T15:44:59.834Z [INFO] Database ready
+2026-12-01T15:45:03.967Z [INFO] Polling ready
+2026-12-01T15:45:10.968Z [INFO] 🤖 @bayramtabriklarbot is running... Languages: uz, en, ru | admins: 1

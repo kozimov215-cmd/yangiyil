@@ -13,16 +13,18 @@
  *   /setlimit N  /setinterval N  /setchannel @channel|off  /setfooter text|off|auto  /maintenance on|off
  */
 
-const db = require('./db');
+
 const log = require('./logger');
 const { escapeHtml, sleep } = require('./util');
 
 const BROADCAST_DELAY_MS = 45; // ~22 messages / second (Telegram allows ~30)
 
-function createAdmin({ bot, isAdmin, getMe, templates, tplLabel, languages, startedAt }) {
+function createAdmin({ database, bot, isAdmin, getMe, templates, tplLabel, languages, startedAt }) {
+  const db = database || require('./db');
   /** adminId -> { mode: 'bc_wait' } | { mode: 'bc_confirm', src: { chatId, messageId } } */
-  const adminState = new Map();
+  const adminState = db.sessionMap('adminState');
   const broadcast = { running: false, stop: false };
+  let broadcastTask = Promise.resolve();
 
   // ───────────────────────── helpers ─────────────────────────
 
@@ -168,9 +170,9 @@ function createAdmin({ bot, isAdmin, getMe, templates, tplLabel, languages, star
   }
 
   function errorsScreen() {
-    const list = db.lastErrors(10);
+    const list = db.lastErrors(3);
     const body = list.length
-      ? list.map((e) => `<b>${fmtDate(e.t)}</b> [${escapeHtml(e.ctx)}]\n<code>${escapeHtml(e.msg)}</code>`).join('\n\n')
+      ? list.map((e) => `<b>${fmtDate(e.t)}</b> [${escapeHtml(e.ctx.slice(0, 80))}]\n<code>${escapeHtml(e.msg.slice(0, 220))}</code>`).join('\n\n')
       : 'Xatolar yoʻq 🎉';
     return { text: `🐞 <b>Oxirgi xatolar</b>\n\n${body}`, kb: { inline_keyboard: [backRow] } };
   }
@@ -204,7 +206,7 @@ function createAdmin({ bot, isAdmin, getMe, templates, tplLabel, languages, star
 
     try {
       for (let i = 0; i < recipients.length; i++) {
-        if (broadcast.stop) break;
+        if (broadcast.stop || !db.isReady()) { broadcast.stop = true; break; }
         const id = recipients[i];
 
         let attempts = 0;
@@ -323,9 +325,10 @@ function createAdmin({ bot, isAdmin, getMe, templates, tplLabel, languages, star
         if (!st || st.mode !== 'bc_confirm') return await answer({ text: 'Muddati oʻtgan. Qaytadan boshlang.', show_alert: true });
         if (broadcast.running) return await answer({ text: 'Hozir boshqa xabar yuborilmoqda.', show_alert: true });
         adminState.delete(adminId);
+        broadcast.running = true;
         await answer({ text: 'Yuborish boshlandi' });
         // do not await: runs in the background while the bot keeps answering users
-        runBroadcast(query.message.chat.id, query.message.message_id, st.src).catch((err) => log.error('broadcast crashed:', err));
+        broadcastTask = runBroadcast(query.message.chat.id, query.message.message_id, st.src).catch((err) => log.error('broadcast crashed:', err));
         return;
       }
       if (data === 'adm:bcno') {
@@ -479,8 +482,9 @@ function createAdmin({ bot, isAdmin, getMe, templates, tplLabel, languages, star
     } catch (err) {
       return reply(msg, `❌ ${escapeHtml(arg)} kanaliga kira olmadim. Avval botni kanalga <b>admin</b> qilib qoʻshing.\n<code>${escapeHtml(err.message)}</code>`);
     }
-    db.updateSettings({ requiredChannel: arg });
     const isChannelAdmin = member.status === 'administrator' || member.status === 'creator';
+    if (!isChannelAdmin) return reply(msg, '❌ Avval botni kanalda admin qiling. Sozlama oʻzgarmadi.');
+    db.updateSettings({ requiredChannel: arg });
     await reply(
       msg,
       `📢 Majburiy kanal: <b>${escapeHtml(arg)}</b>` +
@@ -490,6 +494,8 @@ function createAdmin({ bot, isAdmin, getMe, templates, tplLabel, languages, star
 
   return {
     handleCallback,
+    stop: () => { broadcast.stop = true; },
+    drain: () => broadcastTask,
     handleMessage,
     clearState: (id) => adminState.delete(id),
   };

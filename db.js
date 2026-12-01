@@ -1,17 +1,18 @@
 'use strict';
 
-// Local development store with Supabase PostgreSQL persistence in production.
+// MongoDB persistence with an explicit JSON-only offline mode for tests/development.
+function createDatabase({ env = process.env, storeFactory = e => new (require('./mongo-store').MongoStateStore)(e) } = {}) {
 const fs = require('fs');
 const path = require('path');
 const log = require('./logger');
 
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const DATA_DIR = env.DATA_DIR || path.join(__dirname, 'data');
 const FILE = path.join(DATA_DIR, 'db.json');
 const OLD_USERS_FILE = path.join(DATA_DIR, 'users.json');
 
 // Statistics "days" start at midnight of this UTC offset (Uzbekistan = +5).
-const TZ_HOURS = process.env.TZ_OFFSET_HOURS !== undefined && process.env.TZ_OFFSET_HOURS !== '' && Number.isFinite(Number(process.env.TZ_OFFSET_HOURS))
-  ? Number(process.env.TZ_OFFSET_HOURS)
+const TZ_HOURS = env.TZ_OFFSET_HOURS !== undefined && env.TZ_OFFSET_HOURS !== '' && Number.isFinite(Number(env.TZ_OFFSET_HOURS))
+  ? Number(env.TZ_OFFSET_HOURS)
   : 5;
 
 const dayOf = (ms = Date.now()) => new Date(ms + TZ_HOURS * 3600 * 1000).toISOString().slice(0, 10);
@@ -31,6 +32,8 @@ function defaults() {
       requiredChannel: '',   // '@channel' => users must subscribe first, '' = off
     },
     errorLog: [],
+    sessions: {},
+    processedUpdates: [],
   };
 }
 
@@ -59,13 +62,7 @@ function load() {
   try {
     raw = JSON.parse(fs.readFileSync(FILE, 'utf8'));
   } catch (err) {
-    if (err.code !== 'ENOENT') {
-      const bad = `${FILE}.corrupt-${Date.now()}`;
-      try {
-        fs.renameSync(FILE, bad);
-        log.error(`data/db.json could not be read (${err.message}); moved to ${bad}, starting fresh`);
-      } catch (_) { /* ignore */ }
-    }
+    if (err.code !== 'ENOENT') throw Object.assign(new Error('Local data/db.json is unreadable. Restore its backup; it was not reset or overwritten.'), { code: 'BAD_STATE' });
   }
 
   if (raw) {
@@ -103,72 +100,108 @@ function writeLocal() {
     fs.renameSync(tmp, FILE);
   } catch (err) {
     log.error('Cannot save data/db.json:', err.message);
+    throw err;
   }
 }
 
 function scheduleSave() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { flush().catch(failStorage); }, 500);
+  // Do not debounce forever under steady traffic.
+  if (!saveTimer && !closing) saveTimer = setTimeout(() => {
+    saveTimer = null;
+    flush().catch(() => {});
+  }, 500);
 }
 
-let client = null;
+const { permanent, configError } = require('./connection');
+const mongoMode = env.STORAGE_MODE !== 'json';
+let store = null;
 let pending = Promise.resolve();
-let ready = !process.env.DATABASE_URL;
+let ready = !mongoMode && !env.RENDER;
+let initialized = false;
+let closing = false;
+let heartbeat = null;
+let fatalHandler = (err) => log.error('Storage needs attention:', err.code, err.message);
 function failStorage(err) {
   ready = false;
-  log.error('Database write failed; stopping to avoid losing further changes:', err.code || 'DATABASE_ERROR');
-  process.exit(1);
+  log.error('Storage unavailable; updates paused:', err.code || err.name, err.message);
+  if (closing) return;
+  if (permanent(err)) { fatalHandler(err); return; }
+  if (!saveTimer) saveTimer = setTimeout(() => { saveTimer = null; flush().catch(() => {}); }, 5000);
+}
+function merge(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !raw.users || !raw.settings || !raw.stats) {
+    throw configError('Invalid saved bot state; refusing to replace existing data.', 'BAD_STATE');
+  }
+  const d = defaults();
+  return { ...d, ...raw, users: raw.users || {}, sessions: raw.sessions || {}, processedUpdates: raw.processedUpdates || [],
+    settings: { ...d.settings, ...raw.settings }, stats: { ...d.stats, ...raw.stats } };
+}
+function serialize(task) {
+  const work = pending.catch(() => {}).then(task);
+  pending = work;
+  return work;
 }
 function flush() {
-  clearTimeout(saveTimer);
-  if (!client) { writeLocal(); return Promise.resolve(); }
-  const snapshot = JSON.stringify(data);
-  pending = pending.then(() => client.query(
-    'UPDATE private.ny_state SET payload=$1::jsonb, updated_at=now() WHERE id=1', [snapshot]));
-  return pending;
+  clearTimeout(saveTimer); saveTimer = null;
+  if (!mongoMode) {
+    if (env.RENDER) return Promise.reject(configError('Render requires MongoDB; STORAGE_MODE=json is local only.'));
+    try { writeLocal(); return Promise.resolve(); } catch (err) { failStorage(err); return Promise.reject(err); }
+  }
+  if (!initialized) return Promise.reject(new Error('MongoDB not initialized'));
+  return serialize(async () => {
+    try { await store.save(data); ready = !closing; }
+    catch (err) { failStorage(err); throw err; }
+  });
 }
 async function init() {
-  if (!process.env.DATABASE_URL) {
-    if (process.env.RENDER) throw new Error('Render requires DATABASE_URL');
-    return;
+  if (initialized) return;
+  if (!mongoMode) {
+    if (env.RENDER) throw configError('Render requires MongoDB; STORAGE_MODE=json is local only.');
+    initialized = true; ready = true; return;
   }
-  const { Client } = require('pg');
-  // Use the Supabase session pooler (5432), never transaction pooler (6543).
-  const url = new URL(process.env.DATABASE_URL);
-  if (url.port === '6543') throw new Error('Use Supabase Session pooler port 5432');
-  for (const key of ['sslmode', 'sslcert', 'sslkey', 'sslrootcert']) url.searchParams.delete(key);
-  client = new Client({ connectionString: url.toString(),
-    ssl: { rejectUnauthorized: true, ...(process.env.DATABASE_CA_CERT ? { ca: process.env.DATABASE_CA_CERT.replace(/\\n/g, '\n') } : {}) },
-    connectionTimeoutMillis: 10000, query_timeout: 15000, keepAlive: true });
-  client.on('error', failStorage);
-  await client.connect();
-  // A single writer protects the legacy synchronous admin interface.
-  // During rolling deploys wait for the previous instance to release its lock.
-  let acquired = false;
-  for (let attempt = 0; attempt < 90; attempt++) {
-    const r = await client.query('SELECT pg_try_advisory_lock(72814025) AS locked');
-    if (r.rows[0].locked) { acquired = true; break; }
-    await new Promise(resolve => setTimeout(resolve, 1000));
+  try {
+    store = storeFactory(env);
+    const raw = await store.open(data);
+    data = merge(raw);
+    initialized = true; ready = true;
+    heartbeat = setInterval(() => {
+      if (closing || !ready) return;
+      serialize(() => store.renew()).catch(failStorage);
+    }, 15000);
+    heartbeat.unref();
+  } catch (err) {
+    ready = false;
+    if (store) await store.close().catch(() => {});
+    store = null; throw err;
   }
-  if (!acquired) throw new Error('Another bot instance owns the database lock');
-  await client.query('CREATE SCHEMA IF NOT EXISTS private');
-  await client.query(`CREATE TABLE IF NOT EXISTS private.ny_state (
-    id integer PRIMARY KEY CHECK (id=1), payload jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())`);
-  await client.query('REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated');
-  await client.query('ALTER TABLE private.ny_state ENABLE ROW LEVEL SECURITY');
-  await client.query('INSERT INTO private.ny_state(id,payload) VALUES(1,$1::jsonb) ON CONFLICT(id) DO NOTHING', [JSON.stringify(data)]);
-  const result = await client.query('SELECT payload FROM private.ny_state WHERE id=1');
-  const raw = result.rows[0].payload;
-  const d = defaults();
-  data = { ...d, ...raw, settings: { ...d.settings, ...raw.settings }, stats: { ...d.stats, ...raw.stats } };
-  ready = true;
 }
 async function close() {
-  await flush();
-  ready = false;
-  if (client) await client.end();
+  closing = true; ready = false;
+  clearTimeout(saveTimer); saveTimer = null;
+  clearInterval(heartbeat); heartbeat = null;
+  try { if (initialized) await flush(); }
+  finally { ready = false; if (store) await store.close(); }
 }
-if (!process.env.DATABASE_URL || process.env.IMPORT_LOCAL_DATA === 'true') load();
+// Map-compatible state backed by the same durable snapshot as users/settings.
+function sessionMap(namespace) {
+  const items = () => (data.sessions[namespace] ||= {});
+  return {
+    get: id => items()[String(id)],
+    set(id, value) { items()[String(id)] = value; scheduleSave(); return this; },
+    delete(id) { const found = Object.hasOwn(items(), String(id)); delete items()[String(id)]; if (found) scheduleSave(); return found; },
+    get size() { return Object.keys(items()).length; },
+    *keys() { for (const key of Object.keys(items())) yield /^-?\d+$/.test(key) ? Number(key) : key; },
+    *[Symbol.iterator]() { for (const [key, value] of Object.entries(items())) yield [/^-?\d+$/.test(key) ? Number(key) : key, value]; },
+  };
+}
+function hasUpdate(id) { return data.processedUpdates.includes(id); }
+function markUpdate(id) {
+  if (!hasUpdate(id)) data.processedUpdates.push(id);
+  if (data.processedUpdates.length > 5000) data.processedUpdates.splice(0, data.processedUpdates.length - 5000);
+  scheduleSave();
+}
+// Import local JSON only on first insert; MongoDB always wins when it already has state.
+load();
 
 // ───────────────────────── users ─────────────────────────
 
@@ -331,9 +364,14 @@ function getStats() {
   };
 }
 
-module.exports = {
+return {
   dayOf, flush, init, close, isReady: () => ready,
+  sessionMap, hasUpdate, markUpdate, onFatal: handler => { fatalHandler = handler; },
   getUser, touchUser, setLang, setBlocked, markBotBlocked, findUser, recentUsers, broadcastRecipients,
   checkLimits, recordCard,
   settings, updateSettings, pushError, lastErrors, getStats,
 };
+
+}
+const db = createDatabase();
+module.exports = Object.assign(db, { createDatabase });

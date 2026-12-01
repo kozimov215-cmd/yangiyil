@@ -22,3 +22,19 @@ test('health, readiness, webhook authentication and update validation', async ()
     assert.equal((await post('x'.repeat(1024 * 1024 + 1))).status, 413);
   } finally { await new Promise(r => server.close(r)); }
 });
+test('webhook acknowledges only after processing succeeds and returns 500 for failures', async () => {
+  let done = false;
+  const server = createServer({ secret: 'test-secret', isReady: () => true, bot: { processUpdate: async u => {
+    await new Promise(r => setTimeout(r, 20));
+    if (u.update_id === 2) throw new Error('Database unavailable');
+    done = true;
+  } } });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  try {
+    const post = id => fetch(`http://127.0.0.1:${server.address().port}/telegram/webhook`, { method: 'POST',
+      headers: { 'x-telegram-bot-api-secret-token': 'test-secret' }, body: JSON.stringify({ update_id: id }) });
+    assert.equal((await post(1)).status, 200); assert.equal(done, true);
+    assert.equal((await post(2)).status, 500);
+    assert.equal((await post(-1)).status, 400);
+  } finally { await new Promise(r => server.close(r)); }
+});

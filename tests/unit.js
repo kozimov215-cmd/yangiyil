@@ -7,6 +7,7 @@ const path = require('path');
 
 // db.js must write into a temporary folder, not into ./data
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nyb-unit-'));
+process.env.STORAGE_MODE = 'json';
 process.env.DATA_DIR = tmp;
 process.env.LOG_DIR = tmp;
 

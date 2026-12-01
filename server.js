@@ -6,7 +6,7 @@ function equal(a, b) {
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
 function createServer({ bot, secret, isReady }) {
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     const reply = (status, text) => { res.writeHead(status, { 'Content-Type': 'text/plain' }); res.end(text); };
     if (req.method === 'GET' && req.url === '/healthz') return reply(200, 'Alive');
     if (req.method === 'GET' && (req.url === '/' || req.url === '/readyz')) {
@@ -24,10 +24,13 @@ function createServer({ bot, secret, isReady }) {
       }
       let update;
       try { update = JSON.parse(Buffer.concat(chunks).toString()); } catch (_) { return reply(400, 'Invalid JSON'); }
-      if (!update || !Number.isInteger(update.update_id)) return reply(400, 'Invalid update');
-      bot.processUpdate(update);
+      if (!update || !Number.isSafeInteger(update.update_id) || update.update_id < 0) return reply(400, 'Invalid update');
+      await bot.processUpdate(update);
       reply(200, 'OK');
     } catch (_) { if (!res.headersSent) reply(500, 'Processing failed'); }
   });
+  server.requestTimeout = 30000;
+  server.headersTimeout = 10000;
+  return server;
 }
 module.exports = { createServer };

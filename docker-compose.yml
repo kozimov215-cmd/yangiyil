@@ -6,6 +6,6 @@ services:
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
-    # Webhook mode only: uncomment and set WEBHOOK_URL + PORT in .env
+    # Webhook mode: set BOT_MODE=webhook, WEBHOOK_URL and PORT=3000 in .env
     # ports:
     #   - "3000:3000"

@@ -10,9 +10,11 @@ services:
         sync: false
       - key: ADMIN_IDS
         sync: false
-      - key: DATABASE_URL
+      - key: MONGODB_URI
         sync: false
-      - key: WEBHOOK_SECRET
-        generateValue: true
+      - key: MONGODB_DB
+        value: newyear_bot
+      - key: BOT_MODE
+        value: auto
       - key: TZ_OFFSET_HOURS
         value: '5'
