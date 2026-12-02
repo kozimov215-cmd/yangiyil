@@ -10,7 +10,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { createCanvas, loadImage, registerFont } = require('canvas');
+const { createCanvas, loadImage, registerFont } = require('./canvas-runtime');
 
 const ASSETS_DIR = path.join(__dirname, 'assets');
 const FONTS_DIR = path.join(ASSETS_DIR, 'fonts');
@@ -101,12 +101,16 @@ async function getImage(file) {
  * opts.format : 'jpeg' (default, small) or 'png' (lossless, for "download in full quality")
  */
 async function generateImage(templateId, name, lang = FALLBACK_LANG, opts = {}) {
-  const tpl = TEMPLATES[templateId];
+  const tpl = opts.template || TEMPLATES[templateId];
   if (!tpl) throw new Error(`Unknown template: ${templateId}`);
 
-  let file = imagePath(tpl, lang);
-  if (!fs.existsSync(file)) file = imagePath(tpl, FALLBACK_LANG);
-  const image = await getImage(file);
+  let image;
+  if (tpl.imageBase64) image = await loadImage(Buffer.from(tpl.imageBase64, 'base64'));
+  else {
+    let file = imagePath(tpl, lang);
+    if (!fs.existsSync(file)) file = imagePath(tpl, FALLBACK_LANG);
+    image = await getImage(file);
+  }
 
   const canvas = createCanvas(image.width, image.height);
   const ctx = canvas.getContext('2d');
@@ -165,7 +169,7 @@ async function generateImage(templateId, name, lang = FALLBACK_LANG, opts = {}) 
   }
 
   if (opts.format === 'png') return canvas.toBuffer('image/png');
-  return canvas.toBuffer('image/jpeg', { quality: 0.95 });
+  return canvas.encodeSync('jpeg', 95);
 }
 
 module.exports = { TEMPLATES, initAssets, generateImage };

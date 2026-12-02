@@ -71,6 +71,15 @@ test('full bot HTTP flow, Telegram retry, deduplication, clean shutdown and rest
     assert.equal(count('sendDocument'), 3);
     const originalPng = await require('../render').generateImage('cert1', 'Ali Valiyev', 'uz', { footer: '@testbot', format: 'png' });
     assert.ok(calls.filter(c => c.method === 'sendDocument').at(-1).body.includes(originalPng), 'old button must return the original card, not the newest card');
+    const catalog = require('../design-catalog').createCatalog(db);
+    const {id: customId} = await catalog.save({labels:{uz:'Yangi dizayn'}, imageBase64:fs.readFileSync(path.join(__dirname,'../assets/template1_uz.jpg')).toString('base64'),x:.5,y:.6,fontSize:.08,maxWidth:.8,color:'#123456',fontKey:'bold'});
+    await post(12, { callback_query: callback('tpl:'+customId) });
+    assert.equal((await post(13, { message: message('Yangi Ism') })).status,200);
+    assert.equal(db.getStats().cardsTotal,3);
+    await app.stop(); await start();
+    assert.equal((await post(14, { callback_query: callback('doc') })).status,200);
+    const customPng=await require('../design-catalog').createCatalog(db).render(customId,'Yangi Ism','uz',{footer:'@testbot',format:'png'});
+    assert.ok(calls.filter(c=>c.method==='sendDocument').at(-1).body.includes(customPng),'custom design survives restart and renders in the bot');
   } finally {
     if (app) await app.stop();
     await closeServer(api); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 });

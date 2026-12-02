@@ -19,12 +19,13 @@ const { escapeHtml, sleep } = require('./util');
 
 const BROADCAST_DELAY_MS = 45; // ~22 messages / second (Telegram allows ~30)
 
-function createAdmin({ database, bot, isAdmin, getMe, templates, tplLabel, languages, startedAt }) {
+function createAdmin({ serverless = false, database, bot, isAdmin, getMe, templates, tplLabel, languages, startedAt }) {
   const db = database || require('./db');
   /** adminId -> { mode: 'bc_wait' } | { mode: 'bc_confirm', src: { chatId, messageId } } */
   const adminState = db.sessionMap('adminState');
   const broadcast = { running: false, stop: false };
   let broadcastTask = Promise.resolve();
+  let externalBroadcast = () => false;
 
   // ───────────────────────── helpers ─────────────────────────
 
@@ -308,9 +309,10 @@ function createAdmin({ database, bot, isAdmin, getMe, templates, tplLabel, langu
         return await show(userScreen(u));
       }
 
+      if(serverless && ['adm:bc','adm:bcgo'].includes(data)) { adminState.delete(adminId); await answer(); return bot.sendMessage(query.message.chat.id,'Xabar tarqatish uchun admin sayt → Xabar tarqatish bo‘limini oching.'); }
       // ── broadcast flow ──
       if (data === 'adm:bc') {
-        if (broadcast.running) return await answer({ text: 'Hozir boshqa xabar yuborilmoqda.', show_alert: true });
+        if (broadcast.running || externalBroadcast()) return await answer({ text: 'Hozir boshqa xabar yuborilmoqda.', show_alert: true });
         adminState.set(adminId, { mode: 'bc_wait' });
         await answer();
         return await show({
@@ -323,7 +325,7 @@ function createAdmin({ database, bot, isAdmin, getMe, templates, tplLabel, langu
       if (data === 'adm:bcgo') {
         const st = adminState.get(adminId);
         if (!st || st.mode !== 'bc_confirm') return await answer({ text: 'Muddati oʻtgan. Qaytadan boshlang.', show_alert: true });
-        if (broadcast.running) return await answer({ text: 'Hozir boshqa xabar yuborilmoqda.', show_alert: true });
+        if (broadcast.running || externalBroadcast()) return await answer({ text: 'Hozir boshqa xabar yuborilmoqda.', show_alert: true });
         adminState.delete(adminId);
         broadcast.running = true;
         await answer({ text: 'Yuborish boshlandi' });
@@ -390,7 +392,7 @@ function createAdmin({ database, bot, isAdmin, getMe, templates, tplLabel, langu
         await handler(msg, (match[1] || '').trim());
       } catch (err) {
         log.error(`admin /${name} failed:`, err);
-        bot.sendMessage(msg.chat.id, '❌ Xato: ' + escapeHtml(err.message), { parse_mode: 'HTML' }).catch(() => {});
+        await bot.sendMessage(msg.chat.id, '❌ Xato: ' + escapeHtml(err.message), { parse_mode: 'HTML' }).catch(() => {});
       }
     });
   }
@@ -406,7 +408,8 @@ function createAdmin({ database, bot, isAdmin, getMe, templates, tplLabel, langu
   cmd('stats', async (msg) => reply(msg, statsText()));
 
   cmd('broadcast', async (msg) => {
-    if (broadcast.running) return reply(msg, 'Hozir boshqa xabar yuborilmoqda.');
+    if(serverless) return reply(msg,'Xabar tarqatish uchun admin sayt → Xabar tarqatish bo‘limini oching.');
+    if (broadcast.running || externalBroadcast()) return reply(msg, 'Hozir boshqa xabar yuborilmoqda.');
     adminState.set(msg.from.id, { mode: 'bc_wait' });
     await reply(msg, '📣 Yuboriladigan xabarni shu yerga yuboring (matn, rasm, video...). Bekor qilish: /cancel');
   });
@@ -494,6 +497,8 @@ function createAdmin({ database, bot, isAdmin, getMe, templates, tplLabel, langu
 
   return {
     handleCallback,
+    setExternalBroadcast: fn => { externalBroadcast = fn; },
+    isBroadcasting: () => broadcast.running,
     stop: () => { broadcast.stop = true; },
     drain: () => broadcastTask,
     handleMessage,

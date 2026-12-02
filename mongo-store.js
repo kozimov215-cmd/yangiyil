@@ -6,6 +6,7 @@ const MAX_STATE_BYTES = 12 * 1024 * 1024;
 class MongoStateStore {
   constructor(env = process.env, Client = MongoClient) {
     this.config = databaseConfig(env);
+    this.serverless=!!env.SERVERLESS;
     this.client = new Client(this.config.uri, this.config.options);
     this.collection = this.client.db(this.config.dbName).collection('ny_bot_state');
     this.owner = randomUUID();
@@ -43,7 +44,9 @@ class MongoStateStore {
         payload, revision: 0, leaseUntil: new Date(0), owner: null, commitId: null,
       } }, { upsert: true, maxTimeMS: 10000 });
     } catch (err) { if (err.code !== 11000) throw err; }
-    const row = await this.acquire(true);
+    let row;const deadline=Date.now()+7000;
+    for(;;){try{row=await this.acquire(true);break;}catch(err){if(!this.serverless||err.code!=='LOCK_BUSY'||Date.now()>=deadline)throw err;await new Promise(r=>setTimeout(r,100+Math.random()*150));}}
+
     this.revision = row.revision;
     let state;
     try { state = JSON.parse(row.payload); } catch { throw configError('MongoDB state is invalid JSON; existing data was not changed.', 'BAD_STATE'); }

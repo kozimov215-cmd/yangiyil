@@ -1,25 +1,27 @@
 {
-  "name": "newyear-card-bot",
-  "version": "3.0.0",
+  "name": "bayram-bot-vercel",
+  "version": "4.0.0",
   "description": "Telegram bot that writes a user's name on New Year certificates and greeting cards (uz / en / ru, admin panel)",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js",
+    "start": "node local-server.js",
     "test": "node tests/unit.js && node --test tests/*.test.js",
     "test-render": "node test-render.js",
     "make-templates": "python3 tools/make_templates.py",
     "diagnose": "node scripts/diagnose.js",
-    "test:mongodb": "node --test tests/mongo.real.cjs tests/startup.test.js",
-    "import-data": "node scripts/import-local.js"
+    "test:mongodb": "node --test tests/mongo.real.cjs tests/serverless.real.cjs",
+    "import-data": "node scripts/import-local.js",
+    "admin-password": "node scripts/admin-password.js",
+    "build": "node scripts/check-build.js"
   },
   "engines": {
-    "node": ">=22"
+    "node": "22.x"
   },
   "dependencies": {
-    "canvas": "^3.1.0",
+    "@napi-rs/canvas": "1.2.1",
     "dotenv": "^16.4.5",
-    "node-telegram-bot-api": "0.66.0",
-    "mongodb": "6.22.0"
+    "mongodb": "6.22.0",
+    "node-telegram-bot-api": "0.66.0"
   },
   "license": "MIT",
   "overrides": {

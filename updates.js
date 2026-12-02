@@ -34,6 +34,12 @@ function createUpdateProcessor(bot, db) {
     tail = work;
     return work;
   }
-  return { processUpdate, drain: () => tail.catch(() => {}) };
+  function runExclusive(fn) {
+    if (queued >= 100) return Promise.reject(new Error('Queue full'));
+    queued++;
+    const work=tail.catch(()=>{}).then(()=>{if(!db.isReady())throw new Error('Database not ready');return fn();}).finally(()=>queued--);
+    tail=work;return work;
+  }
+  return { processUpdate, runExclusive, drain: () => tail.catch(() => {}) };
 }
 module.exports = { createUpdateProcessor };

@@ -10,7 +10,7 @@ function databaseConfig(env = process.env) {
   const params = new URLSearchParams(optionsText);
   for (const [key, value] of params) {
     if ((/^(tlsInsecure|tlsAllowInvalidCertificates|tlsAllowInvalidHostnames)$/i.test(key) && value !== 'false') ||
-        (/^(tls|ssl)$/i.test(key) && value === 'false' && env.RENDER)) {
+        (/^(tls|ssl)$/i.test(key) && value === 'false' && (env.RENDER || env.VERCEL))) {
       throw configError('MongoDB TLS certificate verification must stay enabled.');
     }
   }
@@ -22,7 +22,7 @@ function databaseConfig(env = process.env) {
     options: { maxPoolSize: 3, minPoolSize: 0, serverSelectionTimeoutMS: 10000,
       connectTimeoutMS: 10000, socketTimeoutMS: 15000, waitQueueTimeoutMS: 10000,
       retryWrites: true, writeConcern: { w: 'majority', wtimeoutMS: 10000 },
-      appName: 'newyear-card-bot', ...(env.RENDER ? { tls: true } : {}) },
+      appName: 'newyear-card-bot', ...((env.RENDER || env.VERCEL) ? { tls: true } : {}) },
   };
 }
 function connectionHint(err) {

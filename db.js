@@ -56,6 +56,7 @@ function newUser(id, lang, now) {
 
 let data = defaults();
 let saveTimer = null;
+let dirtyRevision=0, savedRevision=0;
 
 function load() {
   let raw = null;
@@ -105,6 +106,8 @@ function writeLocal() {
 }
 
 function scheduleSave() {
+  dirtyRevision++;
+  if (env.SERVERLESS) return;
   // Do not debounce forever under steady traffic.
   if (!saveTimer && !closing) saveTimer = setTimeout(() => {
     saveTimer = null;
@@ -126,7 +129,7 @@ function failStorage(err) {
   log.error('Storage unavailable; updates paused:', err.code || err.name, err.message);
   if (closing) return;
   if (permanent(err)) { fatalHandler(err); return; }
-  if (!saveTimer) saveTimer = setTimeout(() => { saveTimer = null; flush().catch(() => {}); }, 5000);
+  if (!env.SERVERLESS && !saveTimer) saveTimer = setTimeout(() => { saveTimer = null; flush().catch(() => {}); }, 5000);
 }
 function merge(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !raw.users || !raw.settings || !raw.stats) {
@@ -149,7 +152,7 @@ function flush() {
   }
   if (!initialized) return Promise.reject(new Error('MongoDB not initialized'));
   return serialize(async () => {
-    try { await store.save(data); ready = !closing; }
+    try { const revision=dirtyRevision; if(revision!==savedRevision) { await store.save(data); savedRevision=revision; } else if(!ready && !closing) await store.renew(); ready = !closing; }
     catch (err) { failStorage(err); throw err; }
   });
 }
@@ -164,11 +167,11 @@ async function init() {
     const raw = await store.open(data);
     data = merge(raw);
     initialized = true; ready = true;
-    heartbeat = setInterval(() => {
+    if (!env.SERVERLESS) heartbeat = setInterval(() => {
       if (closing || !ready) return;
       serialize(() => store.renew()).catch(failStorage);
     }, 15000);
-    heartbeat.unref();
+    heartbeat?.unref();
   } catch (err) {
     ready = false;
     if (store) await store.close().catch(() => {});
@@ -186,11 +189,11 @@ async function close() {
 function sessionMap(namespace) {
   const items = () => (data.sessions[namespace] ||= {});
   return {
-    get: id => items()[String(id)],
+    get: id => Object.hasOwn(items(),String(id)) ? items()[String(id)] : undefined,
     set(id, value) { items()[String(id)] = value; scheduleSave(); return this; },
     delete(id) { const found = Object.hasOwn(items(), String(id)); delete items()[String(id)]; if (found) scheduleSave(); return found; },
     get size() { return Object.keys(items()).length; },
-    *keys() { for (const key of Object.keys(items())) yield /^-?\d+$/.test(key) ? Number(key) : key; },
+    *keys() { for (const key of Object.keys(items())) yield (/^-?\d+$/.test(key) ? Number(key) : key); },
     *[Symbol.iterator]() { for (const [key, value] of Object.entries(items())) yield [/^-?\d+$/.test(key) ? Number(key) : key, value]; },
   };
 }
@@ -206,7 +209,7 @@ load();
 // ───────────────────────── users ─────────────────────────
 
 function getUser(chatId) {
-  return data.users[String(chatId)] || null;
+  return Object.hasOwn(data.users,String(chatId)) ? data.users[String(chatId)] : null;
 }
 
 function bumpDay(field, n = 1) {
@@ -366,6 +369,9 @@ function getStats() {
 
 return {
   dayOf, flush, init, close, isReady: () => ready,
+  checkStateCapacity(item, old) { if (Buffer.byteLength(JSON.stringify(data)) + Buffer.byteLength(JSON.stringify(item)) - Buffer.byteLength(JSON.stringify(old || {})) > 11 * 1024 * 1024) throw Object.assign(new Error('Saqlash chegarasi yaqin: eski dizaynni o‘chiring.'), {status:400}); },
+  listUsers(query = '', page = 1) { const q=String(query).toLowerCase(); const all=Object.values(data.users).filter(u=>[u.id,u.username,u.firstName].some(v=>String(v||'').toLowerCase().includes(q))).sort((a,b)=>b.joinedAt-a.joinedAt); return {total:all.length,users:all.slice((page-1)*30,page*30)}; },
+  dailyStats: () => ({...data.stats.byDay}),
   sessionMap, hasUpdate, markUpdate, onFatal: handler => { fatalHandler = handler; },
   getUser, touchUser, setLang, setBlocked, markBotBlocked, findUser, recentUsers, broadcastRecipients,
   checkLimits, recordCard,

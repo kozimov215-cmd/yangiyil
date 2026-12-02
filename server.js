@@ -5,8 +5,9 @@ function equal(a, b) {
   const x = Buffer.from(a || ''); const y = Buffer.from(b || '');
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
-function createServer({ bot, secret, isReady }) {
+function createServer({ bot, secret, isReady, adminHandler }) {
   const server = http.createServer(async (req, res) => {
+    if (req.url.startsWith('/admin-api/') && adminHandler) return adminHandler(req, res);
     const reply = (status, text) => { res.writeHead(status, { 'Content-Type': 'text/plain' }); res.end(text); };
     if (req.method === 'GET' && req.url === '/healthz') return reply(200, 'Alive');
     if (req.method === 'GET' && (req.url === '/' || req.url === '/readyz')) {

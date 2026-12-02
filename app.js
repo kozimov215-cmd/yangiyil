@@ -46,8 +46,10 @@ function loadTelegramBot() {
 }
 const TelegramBot = TelegramBotClass || loadTelegramBot();
 
-const { TEMPLATES, initAssets, generateImage } = require('./render');
-const { DEFAULT_LANG, languages, hasLang, t, tpl, commands, descriptions } = require('./i18n');
+const { initAssets } = require('./render');
+const catalog = require('./design-catalog').createCatalog(db);
+const { templates: TEMPLATES, label: tpl, render: generateImage } = catalog;
+const { DEFAULT_LANG, languages, hasLang, t, commands, descriptions } = require('./i18n');
 const { createAdmin } = require('./admin');
 
 // ─────────────────────────────────────────────────────────────
@@ -97,12 +99,13 @@ const startedAt = Date.now();
 
 const bot = new TelegramBot(BOT_TOKEN, {
   polling: { autoStart: false, params: { timeout: 10 } },
-  request: { timeout: 20000 },
+  request: { timeout: env.SERVERLESS ? 8000 : 20000 },
 });
 const { createUpdateProcessor } = require('./updates');
 const processor = createUpdateProcessor(bot, db);
 const { createServer } = require('./server');
 let server;
+let webAdmin;
 let acceptingUpdates = false;
 const WEBHOOK_SECRET = env.WEBHOOK_SECRET || require('node:crypto').createHmac('sha256', BOT_TOKEN).update('newyear-webhook-v3').digest('hex');
 log.addSecret(WEBHOOK_SECRET);
@@ -131,16 +134,18 @@ const cardHistory = db.sessionMap('cardHistory');
 const busy = new Set();
 
 // Periodically drop expired states so memory never grows unbounded.
-const stateCleanup = setInterval(() => {
+function cleanupState() {
   const now = Date.now();
   for (const [chatId, state] of userState) if (now - state.createdAt > STATE_TTL_MS) userState.delete(chatId);
   for (const [chatId, card] of lastCards) if (now - card.at > LAST_CARD_TTL_MS) lastCards.delete(chatId);
   for (const [key, card] of cardHistory) if (now - card.at > LAST_CARD_TTL_MS) cardHistory.delete(key);
-}, 5 * 60 * 1000).unref();
+}
+const stateCleanup = env.SERVERLESS ? null : setInterval(cleanupState, 5 * 60 * 1000).unref();
 
 const isAdmin = (id) => ADMIN_IDS.has(Number(id));
 
 const admin = createAdmin({
+  serverless: !!env.SERVERLESS,
   database: db,
   bot,
   isAdmin,
@@ -166,11 +171,13 @@ function throwIfRetryable(err) {
   if (!code || code === 429 || code >= 500) throw err;
 }
 
+const notifications = [];
 let lastAlertAt = 0;
 let suppressedAlerts = 0;
 
 function notifyAdmins(text) {
-  return Promise.all([...ADMIN_IDS].map(id => bot.sendMessage(id, text, { parse_mode: 'HTML' }).catch(() => {})));
+  const task=Promise.all([...ADMIN_IDS].map(id => bot.sendMessage(id, text, { parse_mode: 'HTML' }).catch(() => {})));
+  notifications.push(task);return task;
 }
 
 /** Log an error, remember it for the admin panel and (rate-limited) alert the admins. */
@@ -602,10 +609,13 @@ async function stop() {
   shuttingDown = true; acceptingUpdates = false;
   clearInterval(stateCleanup);
   admin.stop();
+  webAdmin?.stop();
   stopPromise = (async () => {
     if (polling) await polling.stop();
     await processor.drain();
     await admin.drain();
+    await webAdmin?.drain();
+    await Promise.allSettled(notifications);
     try { if (server?.listening) {
       await new Promise((resolve, reject) => {
         const timer = setTimeout(() => { server.closeAllConnections(); reject(new Error('HTTP shutdown timeout')); }, 5000);
@@ -620,7 +630,8 @@ db.onFatal(err => { acceptingUpdates = false; onFatal(err); });
 async function start() {
   const retryOptions = { log, maxAttempts: startupAttempts, stopped: () => shuttingDown };
   try {
-    server = createServer({ bot: processor, secret: WEBHOOK_SECRET,
+    webAdmin = require('./web-admin').createWebAdmin({env, db, bot, catalog, admin, getMe:()=>me, startedAt, exclusive:processor.runExclusive});
+    server = createServer({ adminHandler: webAdmin.handle, bot: processor, secret: WEBHOOK_SECRET,
       isReady: () => acceptingUpdates && db.isReady() });
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(PORT, '0.0.0.0', resolve); });
     log.info(`HTTP listening on port ${server.address().port}`);
@@ -683,6 +694,13 @@ async function start() {
   log.info(`🤖 @${me.username} is running... Languages: ${languages().map((l) => l.code).join(', ')} | admins: ${ADMIN_IDS.size}`);
   await notifyAdmins(`🟢 <b>Bot ishga tushdi</b> (@${escapeHtml(me.username)})`);
 }
-return { start, stop, address: () => server?.address(), ready: () => acceptingUpdates && db.isReady() };
+async function initializeServerless() {
+  await db.init(); cleanupState();
+  const metadata=db.sessionMap('platform');let cached=metadata.get('botInfo');
+  if(!cached || cached.at<Date.now()-30*60000) { cached={me:await bot.getMe(),at:Date.now()}; metadata.set('botInfo',cached); }
+  me=cached.me;acceptingUpdates=true;
+  webAdmin = require('./web-admin').createWebAdmin({env,db,bot,catalog,admin,getMe:()=>me,startedAt,exclusive:processor.runExclusive});
+}
+return { initializeServerless, processUpdate: processor.processUpdate, adminHandle: (req,res)=>webAdmin.handle(req,res), start, stop, address: () => server?.address(), ready: () => acceptingUpdates && db.isReady() };
 }
 module.exports = { createApplication };
