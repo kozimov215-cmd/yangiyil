@@ -1,3 +1,8 @@
+# Qishki admin panel — v4.1
+
+Ishlayotgan v4 botingiz uchun qishki ko‘rinish tayyor. O‘rnatish: `QISHKI-YANGILANISH.md`.
+Faqat `public/index.html`, `public/app.js`, `public/style.css` yangilanadi.
+
 # Bayram bot + admin sayt — bitta Vercel loyiha, v4.0
 
 **Bot ham, admin sayt ham shu `bayram-bot` papkasidan Vercel’da ishlaydi. Render kerak emas.**

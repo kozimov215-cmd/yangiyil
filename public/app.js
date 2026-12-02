@@ -18,7 +18,7 @@ async function navigate(page){currentPage=page;$$('.page').forEach(p=>p.hidden=p
 $$('[data-page]').forEach(b=>b.onclick=()=>navigate(b.dataset.page));$$('[data-go]').forEach(b=>b.onclick=()=>navigate(b.dataset.go));
 function imgUrl(id){return '/api/admin?'+new URLSearchParams({action:'image',id});}
 function renderDashboard(){
- const d=dashboard,s=d.stats;$('#bot-name').textContent='@'+(d.bot.username||'bayramtabriklarbot');$('#bot-link').textContent=$('#bot-name').textContent+' →';$('#bot-link').href='https://t.me/'+encodeURIComponent(d.bot.username||'bayramtabriklarbot');
+ const d=dashboard,s=d.stats;$('#bot-name').textContent='@'+(d.bot.username||'bayramtabriklarbot');$('#bot-link').textContent=$('#bot-name').textContent;$('#bot-link').href='https://t.me/'+encodeURIComponent(d.bot.username||'bayramtabriklarbot');
  const metrics=[['Jami foydalanuvchilar',s.totalUsers,`Bugun +${num(s.newToday)} yangi`],['Yaratilgan kartochkalar',s.cardsTotal,`Bugun ${num(s.cardsToday)} ta tabrik`],['Bugun faol',s.activeToday,'Botdan foydalanganlar'],['Faol dizaynlar',d.designs.filter(x=>x.enabled).length,`${d.designs.length} ta dizayndan`]];
  $('#metrics').innerHTML=metrics.map((m,i)=>`<article class="metric ${i===1?'featured':''}"><div class="metric-label">${m[0]} <span>${['♙','✦','◷','▧'][i]}</span></div><strong>${num(m[1])}</strong><small>${esc(m[2])}</small></article>`).join('');
  const days=[];const now=new Date(Date.now()+5*3600000);for(let i=6;i>=0;i--){const dt=new Date(now);dt.setUTCDate(dt.getUTCDate()-i);const key=dt.toISOString().slice(0,10);days.push({label:key.slice(5),value:d.days[key]?.cards||0});}
@@ -38,7 +38,7 @@ function renderBroadcast(j){$('#broadcast-stop').hidden=j?.status!=='running';co
  $('#broadcast-status').innerHTML=`<span class="pill">${titles[j.status]||j.status}</span><div class="progress"><span id="progress-fill"></span></div>${[['Jami',j.total],['Yuborildi',j.sent],['Botni bloklagan',j.blocked],['O‘tkazib yuborildi',j.skipped],['Xato',j.failed]].map(x=>`<div class="detail"><span>${x[0]}</span><b>${num(x[1])}</b></div>`).join('')}<p class="note">${date(j.startedAt)}</p>${j.error?`<p class="error">${esc(j.error)}</p>`:''}`;$('#progress-fill').style.width=Math.min(100,(j.sent+j.failed+j.blocked+j.skipped)/Math.max(1,j.total)*100)+'%';}
 async function loadLogs(){const [a,b]=await Promise.all([api('errors'),api('audit')]);$('#error-list').innerHTML=a.errors.length?a.errors.map(x=>`<div class="log-row"><time>${date(x.t)}</time><b>${esc(x.ctx)}</b><p>${esc(x.msg)}</p></div>`).join(''):'<div class="empty">Hozircha xatolar qayd etilmagan.</div>';$('#audit-list').innerHTML=b.items.length?b.items.map(x=>`<div class="log-row"><time>${date(x.at)} · ${esc(x.actor)}</time><b>${esc(x.action)}</b><p>${esc(x.detail)}</p></div>`).join(''):'<div class="empty">Hali amallar yo‘q.</div>';}
 function confirmAction(title,text){return new Promise(resolve=>{const d=$('#confirm-dialog');$('#confirm-title').textContent=title;$('#confirm-text').textContent=text;let done=false;const finish=v=>{if(done)return;done=true;d.close();resolve(v);};$('#confirm-ok').onclick=()=>finish(true);$('#confirm-cancel').onclick=()=>finish(false);d.oncancel=e=>{e.preventDefault();finish(false);};d.showModal();});}
-$('#login-form').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;$('#login-error').textContent='';try{const r=await api('login',{username:f.elements.username.value.trim(),password:f.elements.password.value});await signedIn(r.username);}catch(e){$('#login-error').textContent=e.message;}finally{b.disabled=false;}};
+$('#login-form').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button[type=submit]');b.disabled=true;$('#login-error').textContent='';try{const r=await api('login',{username:f.elements.username.value.trim(),password:f.elements.password.value});await signedIn(r.username);}catch(e){$('#login-error').textContent=e.message;}finally{b.disabled=false;}};
 $('#logout').onclick=async()=>{try{await api('logout',{});showLogin();}catch(e){toast(e.message);}};
 $('#refresh').onclick=refresh;
 let searchTimer;$('#user-search').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{userPage=1;loadUsers().catch(e=>toast(e.message));},350);};$('#users-prev').onclick=()=>{userPage--;loadUsers().catch(e=>toast(e.message));};$('#users-next').onclick=()=>{userPage++;loadUsers().catch(e=>toast(e.message));};
@@ -63,3 +63,29 @@ api('session').then(r=>signedIn(r.username)).catch(e=>{showLogin();if(e.message!
 
 $('#telegram-check').onclick=async()=>{const b=$('#telegram-check');b.disabled=true;try{const r=await api('telegram-status',{});$('#telegram-status').textContent=r.url?`Webhook: ${r.url} • Navbat: ${r.pending}${r.lastError?' • Oxirgi xato: '+r.lastError:''}`:'Webhook hali ulanmagan.';}catch(e){$('#telegram-status').textContent=e.message;}finally{b.disabled=false;}};
 $('#telegram-connect').onclick=async()=>{if(!await confirmAction('Botni Vercel’ga ulash','Eski Render botini avval to‘xtating. Telegram xabarlari endi shu saytga keladi. Davom etasizmi?'))return;const b=$('#telegram-connect');b.disabled=true;try{const r=await api('telegram-connect',{});$('#telegram-status').textContent='Ulandi: '+r.url;toast('Telegram’da /start yuborib tekshiring.');}catch(e){$('#telegram-status').textContent=e.message;}finally{b.disabled=false;}};
+
+// Decorative winter layer; stores only the visual preference on this device.
+(()=>{
+ const layer=document.querySelector('.winter-snow');
+ if(!layer)return;
+ const buttons=[...document.querySelectorAll('.snow-toggle')];
+ const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+ let enabled=true;
+ try{enabled=localStorage.getItem('bayram-winter-snow')!=='off';}catch{}
+ for(let i=0;i<22;i++){
+  const flake=document.createElement('i');flake.className='snowflake';
+  flake.style.left=((i*47)%100)+'%';flake.style.animationDelay=-(i*1.7)+'s';
+  flake.style.animationDuration=(18+i%9*2)+'s';layer.append(flake);
+ }
+ function render(){
+  const active=enabled&&!motion.matches;
+  document.body.classList.toggle('snow-off',!active);
+  buttons.forEach(b=>{b.setAttribute('aria-pressed',String(active));b.disabled=motion.matches;
+   b.textContent=motion.matches?'❄ Qor: harakatsiz':active?'❄ Qor: yoqilgan':'❄ Qor: o‘chirilgan';
+   b.title=motion.matches?'Qurilmangizda harakatni kamaytirish yoqilgan.':'Qor animatsiyasini yoqish yoki o‘chirish';});
+ }
+ buttons.forEach(b=>b.addEventListener('click',()=>{enabled=!enabled;try{localStorage.setItem('bayram-winter-snow',enabled?'on':'off');}catch{}render();}));
+ motion.addEventListener('change',render);
+ document.addEventListener('visibilitychange',()=>document.body.classList.toggle('snow-paused',document.hidden));
+ render();
+})();

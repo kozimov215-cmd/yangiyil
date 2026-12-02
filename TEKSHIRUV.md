@@ -1,3 +1,22 @@
+# Qishki ko‘rinish tekshiruvi — 2026-12-02
+
+- `npm test`: 8 unit va 21 Node testi o‘tdi (29 ta); `npm run build` o‘tdi.
+- `public/app.js` sintaksisi va HTML elementlarining yopilishi tekshirildi.
+- Brauzerda kirish sahifasi, desktop panel, qor tugmasi va qayta ochishda tanlovning
+  saqlanishi, dizaynlar bo‘limi, yangi dizayn dialogi, sozlamalar sahifasi tekshirildi.
+- 390px kenglikdagi bir xil originli QA iframe’da mobil panel va dizayn dialogi
+  ko‘rib chiqildi. Telefonning o‘zida test bajarilmadi.
+- Brauzer sinovi faqat mahalliy sinov bot/API/baza bilan bajarildi.
+  Test sessiyasi QA serverida yaratildi; haqiqiy login ma’lumotlari ishlatilmadi.
+- Qor uchun 22 CSS zarracha, reduced-motion qoidasi, sahifa yashirilganda pauza bor.
+- Production backend va Vercel xavfsizlik sozlamalari o‘zgarmadi.
+  QA serveri/iframe yoki sinov sessiyasi tayyor arxivga kiritilmadi.
+- Jonli Vercel saytiga ushbu yangilanish hali joylanmadi.
+
+Quyida oldingi v4 backend tekshiruvining tarixiy hisoboti saqlangan.
+
+---
+
 # Bayram bot + admin sayt v4.0 — 2026-12-02
 
 ## Natijalar
